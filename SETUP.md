@@ -26,11 +26,11 @@ In **Authentication** settings, under the **Email** provider:
    ```
    The anon key is meant to be public. Your data is protected by login plus the database rules in `schema.sql`.
 
-## 4. Put it online (Cloudflare Pages)
-1. Go to https://dash.cloudflare.com and sign up (free).
-2. Go to **Workers & Pages → Create → Pages → Connect to Git** and pick this GitHub repo.
-3. Build settings: framework preset **None**, build command empty, build output directory `public`.
-4. You get a link like `https://dash-ledger.pages.dev`. Every push to `main` redeploys automatically.
+## 4. Put it online (Cloudflare Worker, auto-deploys from GitHub)
+The app runs as the Cloudflare Worker **rapid-forest-69e4** at https://rapid-forest-69e4.psinghlahore.workers.dev, configured by `wrangler.jsonc`.
+1. In Cloudflare, go to **Workers & Pages → rapid-forest-69e4 → Settings → Build → Connect** and pick this GitHub repo.
+2. Branch `main`, build command empty, deploy command `npx wrangler deploy`, root directory `/`.
+3. Every push to `main` redeploys automatically.
 
 ## 4b. Make password reset links work
 In Supabase **Authentication → URL Configuration**, set **Site URL** to your Cloudflare link and add the same link under **Redirect URLs**. Without this, reset emails point to `localhost`.
