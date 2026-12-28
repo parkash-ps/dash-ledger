@@ -1,0 +1,731 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Dash Ledger">
+<title>Dash Ledger</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<style>
+  :root{
+    --bg:#f5f6f8; --card:#ffffff; --text:#15171c; --muted:#6b7280; --line:#e4e6ea;
+    --accent:#0f766e; --accent-soft:#e3f3f0; --accent-text:#ffffff;
+    --pos:#0f7a3d; --neg:#b42318; --neg-soft:#fdecea;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0f1115; --card:#181b21; --text:#eef0f3; --muted:#9aa1ac; --line:#2a2e36;
+      --accent:#14b8a6; --accent-soft:#11302c; --accent-text:#05201d;
+      --pos:#4ade80; --neg:#f87171; --neg-soft:#3a1717;
+    }
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--text)}
+  body{font:16px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;-webkit-font-smoothing:antialiased}
+  main{max-width:560px;margin:0 auto;padding:16px 16px 48px}
+  h1{font-size:22px;margin:0}
+  h2{font-size:19px;margin:0 0 14px}
+  .muted{color:var(--muted)} .small{font-size:13px}
+  .banner{background:#fff4d6;color:#5c4400;font-size:13px;padding:8px 16px;text-align:center}
+  @media (prefers-color-scheme: dark){.banner{background:#3a2f0e;color:#f3dc9a}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px}
+
+  button{font:inherit;cursor:pointer;border:0;border-radius:12px;padding:12px 16px}
+  .primary{background:var(--accent);color:var(--accent-text);font-weight:600}
+  .secondary{background:var(--card);color:var(--text);border:1px solid var(--line);font-weight:600}
+  .danger{background:var(--neg-soft);color:var(--neg);font-weight:600}
+  .link{background:none;color:var(--accent);padding:6px 0}
+  button:disabled{opacity:.6;cursor:default}
+
+  label{display:block;font-size:14px;color:var(--muted);margin-bottom:12px}
+  input,select{display:block;width:100%;margin-top:4px;font:inherit;font-size:16px;color:var(--text);
+    background:var(--bg);border:1px solid var(--line);border-radius:10px;padding:11px 12px}
+  input:focus,select:focus{outline:2px solid var(--accent);outline-offset:-1px}
+  .msg{font-size:14px;color:var(--neg);min-height:1em;margin:4px 0 8px}
+  .msg.ok{color:var(--pos)}
+
+  /* Auth */
+  #authView{padding-top:40px}
+  #authView .card{margin-top:20px}
+  #authView .primary{width:100%;margin-top:4px}
+
+  /* App */
+  .top{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:14px}
+  .balances{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  .bal .lbl{font-size:13px;color:var(--muted)}
+  .bal .amt{font-size:24px;font-weight:700;margin:2px 0;font-variant-numeric:tabular-nums}
+  .bal .sub{font-size:12px;color:var(--muted);line-height:1.35}
+  .bal.total{grid-column:1/-1;background:var(--accent-soft);border-color:var(--accent)}
+  .bal.total .amt{font-size:30px}
+  .amt.neg{color:var(--neg)}
+  .actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:14px 0}
+  .big{padding:16px;font-size:17px}
+
+  .filters{display:flex;gap:10px;align-items:center;margin-bottom:10px}
+  .seg{display:flex;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:3px;flex:1}
+  .seg button{flex:1;padding:8px 6px;border-radius:8px;background:none;color:var(--muted);font-size:14px}
+  .seg button.on{background:var(--accent);color:var(--accent-text);font-weight:600}
+  .filters select{width:auto;margin:0;padding:9px 10px;font-size:14px;background:var(--card)}
+
+  .summary .sumHead{font-weight:600;margin-bottom:8px}
+  .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:10px 8px}
+  .grid div{font-size:12px;color:var(--muted)}
+  .grid span{display:block;font-size:16px;font-weight:600;color:var(--text);font-variant-numeric:tabular-nums}
+
+  .day{font-size:13px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted);margin:18px 2px 6px}
+  .item{display:flex;justify-content:space-between;align-items:center;gap:10px;width:100%;text-align:left;
+    background:var(--card);border:1px solid var(--line);border-radius:12px;padding:11px 13px;margin-bottom:6px;color:var(--text)}
+  .item.mine:active{transform:scale(.99)}
+  .item .who{font-weight:600;font-size:15px}
+  .item .sub{font-size:13px;color:var(--muted)}
+  .item .r{font-weight:700;white-space:nowrap;font-variant-numeric:tabular-nums}
+  .tag{font-size:11px;font-weight:600;padding:2px 7px;border-radius:99px;margin-left:4px;vertical-align:1px}
+  .tag.dash{background:var(--accent-soft);color:var(--accent)}
+  .tag.withdrawal{background:var(--neg-soft);color:var(--neg)}
+  .pos{color:var(--pos)} .neg{color:var(--neg)}
+  .hint{font-size:12px;color:var(--muted);text-align:center;margin-top:10px}
+  .empty{text-align:center;color:var(--muted);padding:24px 8px}
+
+  /* Entry sheet */
+  dialog{border:0;padding:0;background:transparent;max-width:none;width:100%;margin:auto auto 0}
+  dialog::backdrop{background:rgba(0,0,0,.45)}
+  dialog form{background:var(--card);color:var(--text);max-width:560px;margin:0 auto;
+    border-radius:18px 18px 0 0;padding:20px 16px calc(20px + env(safe-area-inset-bottom))}
+  @media (min-width:600px){dialog{margin:auto} dialog form{border-radius:18px}}
+  .row2{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+  form[data-kind="dash"] .wdOnly, form[data-kind="withdrawal"] .dashOnly{display:none}
+  .sheetBtns{display:flex;gap:8px;align-items:center}
+  .sheetBtns .spacer{flex:1}
+
+  .chips{display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 14px}
+  .chips input{position:absolute;opacity:0;pointer-events:none;width:auto}
+  .chips label{margin:0;padding:9px 14px;border:1px solid var(--line);border-radius:99px;background:var(--bg);
+    color:var(--text);font-size:15px;cursor:pointer}
+  .chips input:checked + span{font-weight:600}
+  .chips label:has(input:checked){background:var(--accent);border-color:var(--accent);color:var(--accent-text)}
+  .fieldLbl{font-size:14px;color:var(--muted)}
+  .cats{margin-top:12px;border-top:1px solid var(--line);padding-top:10px}
+  .cats .sumHead{font-size:14px}
+  .catRow{display:grid;grid-template-columns:92px 1fr auto;align-items:center;gap:8px;font-size:14px;margin:5px 0}
+  .catRow .bar{height:8px;background:var(--bg);border-radius:99px;overflow:hidden}
+  .catRow .bar i{display:block;height:100%;background:var(--neg);border-radius:99px}
+  .catRow b{font-variant-numeric:tabular-nums}
+  .export{margin-top:14px}
+  .export .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .export input{flex:1 1 100%;margin:0}
+  .export .row button{flex:1}
+  .export button{padding:10px 14px;font-size:15px}
+  .toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--text);color:var(--bg);
+    padding:10px 18px;border-radius:99px;font-size:14px;opacity:0;transition:opacity .2s;pointer-events:none}
+  .toast.show{opacity:1}
+</style>
+</head>
+<body>
+<div id="demoBanner" class="banner" hidden>Demo mode: data is saved only on this device. Add your Supabase keys to share it with your roommate.</div>
+
+<main>
+  <!-- Sign in -->
+  <section id="authView" hidden>
+    <h1>Dash Ledger</h1>
+    <p class="muted">Shared DoorDash account, tracked per person.</p>
+    <form id="authForm" class="card" novalidate>
+      <label id="nameRow" hidden>Your name<input id="authName" autocomplete="given-name" placeholder="e.g. Ash"></label>
+      <label>Email<input id="authEmail" type="email" autocomplete="email" required></label>
+      <label>Password<input id="authPw" type="password" autocomplete="current-password" minlength="6" required></label>
+      <p class="msg" id="authMsg"></p>
+      <button class="primary" id="authSubmit">Sign in</button>
+      <button type="button" class="link" id="authToggle">New here? Create an account</button>
+      <button type="button" class="link" id="forgotBtn" style="display:block">Forgot password?</button>
+    </form>
+    <form id="resetForm" class="card" novalidate hidden>
+      <h2>Set a new password</h2>
+      <label>New password<input id="newPw" type="password" autocomplete="new-password" minlength="6" required></label>
+      <p class="msg" id="resetMsg"></p>
+      <button class="primary" id="resetSubmit">Save new password</button>
+    </form>
+  </section>
+
+  <!-- Main app -->
+  <section id="appView" hidden>
+    <header class="top">
+      <div><h1>Dash Ledger</h1><div class="muted small" id="whoami"></div></div>
+      <button class="link" id="signOut">Sign out</button>
+    </header>
+
+    <div id="balances" class="balances"></div>
+
+    <div class="actions">
+      <button class="primary big" data-new="dash">+ Log dash</button>
+      <button class="secondary big" data-new="withdrawal">− Money out</button>
+    </div>
+
+    <div class="filters">
+      <div class="seg" id="periodSeg">
+        <button data-p="week" class="on">Week</button>
+        <button data-p="month">Month</button>
+        <button data-p="all">All</button>
+      </div>
+      <select id="personSel" aria-label="Show entries for"></select>
+    </div>
+
+    <div id="summary" class="card summary"></div>
+    <div id="history"></div>
+    <p class="hint">Tap one of your own entries to edit or delete it.</p>
+
+    <div class="card export">
+      <div class="sumHead" style="font-weight:600;margin-bottom:8px">Download Excel file</div>
+      <div class="row">
+        <input type="month" id="exportMonth" aria-label="Month to download">
+        <button class="secondary" id="exportMonthBtn">This month</button>
+        <button class="primary" id="exportAllBtn">All time</button>
+      </div>
+      <p class="msg" id="exportMsg"></p>
+    </div>
+  </section>
+</main>
+
+<!-- Add / edit sheet -->
+<dialog id="sheet">
+  <form id="entryForm" data-kind="dash" novalidate>
+    <h2 id="sheetTitle">Log a dash</h2>
+    <label>Date<input type="date" id="fDate" required></label>
+    <div class="dashOnly">
+      <div class="row2">
+        <label>Earnings ($)<input id="fEarn" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0.00"></label>
+        <label>Reimbursement ($)<input id="fReimb" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0.00"></label>
+      </div>
+      <div class="row2">
+        <label>Hours <small>(optional)</small><input id="fHours" type="number" inputmode="decimal" step="0.01" min="0"></label>
+        <label>Miles <small>(optional)</small><input id="fMiles" type="number" inputmode="decimal" step="0.1" min="0"></label>
+      </div>
+    </div>
+    <div class="wdOnly">
+      <div class="fieldLbl">What was it for?</div>
+      <div class="chips" id="catChips"></div>
+      <label>Amount ($)<input id="fAmt" type="number" inputmode="decimal" step="0.01" min="0" placeholder="0.00"></label>
+    </div>
+    <label>Note <small>(optional)</small><input id="fNote" maxlength="200"></label>
+    <p class="msg" id="formMsg"></p>
+    <div class="sheetBtns">
+      <button type="button" class="danger" id="delBtn" hidden>Delete</button>
+      <span class="spacer"></span>
+      <button type="button" class="secondary" id="cancelBtn">Cancel</button>
+      <button class="primary" id="saveBtn">Save</button>
+    </div>
+  </form>
+</dialog>
+
+<div class="toast" id="toast"></div>
+
+<script>
+/* ===== 1. PASTE YOUR SUPABASE KEYS HERE (see SETUP.md) ===== */
+const SUPABASE_URL = "https://ojrutjtxzbphbczejhtx.supabase.co";
+const SUPABASE_ANON_KEY = "sb_publishable_7ARuYxExmrmnDHjBvwLKaA_uLGSe8XP";
+/* ============================================================ */
+
+const DEMO = !SUPABASE_URL.startsWith("https://");
+
+const CATEGORIES = [
+  ["gas", "Gas"], ["grocery", "Grocery"], ["cash", "Cash"], ["restaurant", "Restaurants"], ["other", "Other"],
+];
+const catName = c => (CATEGORIES.find(x => x[0] === c) || CATEGORIES[CATEGORIES.length - 1])[1];
+
+// ---------- helpers ----------
+const $ = s => document.querySelector(s);
+const money = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
+const fmt = n => money.format(Number(n) || 0);
+const num = v => { const n = parseFloat(v); return isFinite(n) ? Math.round(n * 100) / 100 : 0; };
+const optNum = v => (v === "" || v == null) ? null : num(v);
+const sum = (arr, k) => arr.reduce((t, e) => t + (Number(e[k]) || 0), 0);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+const iso = d => `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,"0")}-${String(d.getDate()).padStart(2,"0")}`;
+const today = () => iso(new Date());
+
+function toast(text) {
+  const t = $("#toast"); t.textContent = text; t.classList.add("show");
+  clearTimeout(toast.timer); toast.timer = setTimeout(() => t.classList.remove("show"), 1800);
+}
+
+// ---------- data layer: Supabase ----------
+function supaApi() {
+  const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+  const toUser = u => u && { id: u.id, name: u.user_metadata?.name || u.email.split("@")[0] };
+  return {
+    async user() { const { data } = await sb.auth.getSession(); return toUser(data.session?.user); },
+    async signIn(email, password) {
+      const { data, error } = await sb.auth.signInWithPassword({ email, password });
+      if (error) throw error; return toUser(data.user);
+    },
+    async signUp(name, email, password) {
+      const { data, error } = await sb.auth.signUp({ email, password, options: { data: { name } } });
+      if (error) throw error;
+      return data.session ? toUser(data.user) : null; // null = email confirmation needed
+    },
+    async signOut() { await sb.auth.signOut(); },
+    async sendReset(email) {
+      const { error } = await sb.auth.resetPasswordForEmail(email, { redirectTo: location.origin + location.pathname });
+      if (error) throw error;
+    },
+    async setPassword(password) {
+      const { data, error } = await sb.auth.updateUser({ password });
+      if (error) throw error; return toUser(data.user);
+    },
+    onRecovery(cb) { sb.auth.onAuthStateChange(ev => { if (ev === "PASSWORD_RECOVERY") cb(); }); },
+    async list() {
+      const { data, error } = await sb.from("entries").select("*")
+        .order("entry_date", { ascending: false }).order("created_at", { ascending: false });
+      if (error) throw error; return data;
+    },
+    async add(row) { const { error } = await sb.from("entries").insert(row); if (error) throw error; },
+    async update(id, row) { const { error } = await sb.from("entries").update(row).eq("id", id); if (error) throw error; },
+    async remove(id) { const { error } = await sb.from("entries").delete().eq("id", id); if (error) throw error; },
+  };
+}
+
+// ---------- data layer: demo (this device only) ----------
+function demoApi() {
+  const KEY = "dash-ledger-demo";
+  const me = { id: "me", name: "You" };
+  const seed = () => {
+    const d = n => { const x = new Date(); x.setDate(x.getDate() - n); return iso(x); };
+    let i = 0;
+    const r = (uid, person, kind, date, o) => ({ id: "s" + (++i), user_id: uid, person, kind, entry_date: date,
+      earnings: 0, reimbursement: 0, withdrawal: 0, hours: null, miles: null, note: null,
+      created_at: new Date(Date.now() - i * 1000).toISOString(), ...o });
+    return [
+      r("me", "You", "dash", d(0), { earnings: 84.5, reimbursement: 6, hours: 4.5, miles: 52 }),
+      r("rm", "Roommate", "dash", d(1), { earnings: 61.25, reimbursement: 3.5, hours: 3 }),
+      r("me", "You", "withdrawal", d(2), { withdrawal: 50, category: "grocery" }),
+      r("me", "You", "dash", d(3), { earnings: 102, hours: 5.25, miles: 70 }),
+      r("rm", "Roommate", "withdrawal", d(4), { withdrawal: 40, category: "gas" }),
+    ];
+  };
+  let rows;
+  try { rows = JSON.parse(localStorage.getItem(KEY)) || seed(); } catch { rows = seed(); }
+  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(rows)); } catch {} };
+  return {
+    async user() { return me; }, async signIn() { return me; }, async signUp() { return me; }, async signOut() {},
+    async sendReset() {}, async setPassword() { return me; }, onRecovery() {},
+    async list() {
+      return [...rows].sort((a, b) => b.entry_date.localeCompare(a.entry_date) || b.created_at.localeCompare(a.created_at));
+    },
+    async add(row) { rows.push({ ...row, id: "d" + Date.now(), user_id: me.id, created_at: new Date().toISOString() }); save(); },
+    async update(id, row) { rows = rows.map(r => r.id === id ? { ...r, ...row } : r); save(); },
+    async remove(id) { rows = rows.filter(r => r.id !== id); save(); },
+  };
+}
+
+const api = DEMO ? demoApi() : supaApi();
+
+// ---------- state ----------
+let me = null, entries = [], period = "week", person = "all", editing = null, formKind = "dash";
+
+// ---------- screens ----------
+async function boot() {
+  if (DEMO) $("#demoBanner").hidden = false;
+  if (/type=recovery/.test(location.hash + location.search)) recovering = true;
+  api.onRecovery(() => { recovering = true; showReset(); });
+  try { me = await api.user(); } catch { me = null; }
+  if (recovering) return showReset();
+  me ? showApp() : showAuth();
+}
+let recovering = false;
+function showReset() {
+  $("#appView").hidden = true; $("#authView").hidden = false;
+  $("#authForm").hidden = true; $("#resetForm").hidden = false;
+}
+function showAuth() { $("#authForm").hidden = false; $("#resetForm").hidden = true; $("#appView").hidden = true; $("#authView").hidden = false; }
+async function showApp() {
+  $("#authView").hidden = true; $("#appView").hidden = false;
+  $("#whoami").textContent = DEMO ? "Demo" : "Signed in as " + me.name;
+  $("#signOut").hidden = DEMO;
+  await refresh();
+}
+async function refresh() {
+  try { entries = await api.list(); }
+  catch (e) { $("#history").innerHTML = `<p class="msg">Couldn't load entries: ${esc(e.message)}</p>`; return; }
+  render();
+}
+
+// ---------- calculations ----------
+function people() {
+  const map = new Map([[me.id, { id: me.id, name: me.name, earned: 0, reimb: 0, out: 0 }]]);
+  for (const e of entries) {
+    if (!map.has(e.user_id)) map.set(e.user_id, { id: e.user_id, name: e.person, earned: 0, reimb: 0, out: 0 });
+    const p = map.get(e.user_id);
+    p.earned += Number(e.earnings) || 0;
+    p.reimb += Number(e.reimbursement) || 0;
+    p.out += Number(e.withdrawal) || 0;
+  }
+  return [...map.values()];
+}
+const balance = p => p.earned + p.reimb - p.out;
+const nameOf = id => id === me.id ? "You" : (entries.find(e => e.user_id === id)?.person || "Roommate");
+function periodStart() {
+  const d = new Date(); d.setHours(0, 0, 0, 0);
+  if (period === "week") d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); // weeks start Monday
+  else if (period === "month") d.setDate(1);
+  else return null;
+  return iso(d);
+}
+function filtered() {
+  const start = periodStart();
+  return entries.filter(e => (!start || e.entry_date >= start) && (person === "all" || e.user_id === person));
+}
+
+// ---------- rendering ----------
+function render() {
+  const ps = people();
+  renderBalances(ps);
+  renderPersonSel(ps);
+  const list = filtered();
+  renderSummary(list);
+  renderHistory(list);
+}
+
+function renderBalances(ps) {
+  const tot = ps.reduce((t, p) => ({ earned: t.earned + p.earned, reimb: t.reimb + p.reimb, out: t.out + p.out }),
+    { earned: 0, reimb: 0, out: 0 });
+  const card = (label, p, cls = "") => {
+    const b = balance(p);
+    return `<div class="card bal ${cls}">
+      <div class="lbl">${esc(label)}</div>
+      <div class="amt ${b < -0.004 ? "neg" : ""}">${fmt(b)}</div>
+      <div class="sub">${fmt(p.earned)} earned · ${fmt(p.reimb)} reimb · ${fmt(p.out)} taken out</div>
+    </div>`;
+  };
+  $("#balances").innerHTML =
+    ps.map(p => card(p.id === me.id ? "Your money" : `${p.name}'s money`, p)).join("") +
+    card("Total in the account", tot, "total");
+}
+
+function renderPersonSel(ps) {
+  const opts = [["all", "Everyone"], ...ps.map(p => [p.id, p.id === me.id ? "Just me" : p.name])];
+  if (!opts.some(o => o[0] === person)) person = "all";
+  $("#personSel").innerHTML = opts.map(([v, l]) =>
+    `<option value="${esc(v)}" ${v === person ? "selected" : ""}>${esc(l)}</option>`).join("");
+}
+
+function renderSummary(list) {
+  const dashes = list.filter(e => e.kind === "dash");
+  const earned = sum(dashes, "earnings"), reimb = sum(dashes, "reimbursement");
+  const out = sum(list.filter(e => e.kind === "withdrawal"), "withdrawal");
+  const timed = dashes.filter(e => Number(e.hours) > 0);
+  const hrs = sum(timed, "hours");
+  const perHr = hrs ? sum(timed, "earnings") / hrs : null;
+  const miles = sum(dashes, "miles");
+  const label = { week: "This week", month: "This month", all: "All time" }[period];
+  $("#summary").innerHTML = `
+    <div class="sumHead">${label}${person === "all" ? "" : " · " + esc(nameOf(person))}</div>
+    <div class="grid">
+      <div><span>${dashes.length}</span>dashes</div>
+      <div><span>${fmt(earned)}</span>earned</div>
+      <div><span>${fmt(reimb)}</span>reimbursed</div>
+      <div><span>${fmt(out)}</span>taken out</div>
+      <div><span>${hrs ? hrs.toFixed(1) : "–"}</span>hours</div>
+      <div><span>${perHr != null ? fmt(perHr) : "–"}</span>per hour</div>
+    </div>
+    ${miles ? `<div class="muted small" style="margin-top:8px">${miles.toFixed(1)} miles logged</div>` : ""}
+    ${categoryBreakdown(list)}`;
+}
+
+function categoryTotals(list) {
+  const t = Object.fromEntries(CATEGORIES.map(([k]) => [k, 0]));
+  for (const e of list) if (e.kind === "withdrawal") {
+    const k = t.hasOwnProperty(e.category) ? e.category : "other";
+    t[k] += Number(e.withdrawal) || 0;
+  }
+  return t;
+}
+function categoryBreakdown(list) {
+  const t = categoryTotals(list);
+  const max = Math.max(...Object.values(t));
+  if (max <= 0) return "";
+  const rows = CATEGORIES.filter(([k]) => t[k] > 0).sort((a, b) => t[b[0]] - t[a[0]]).map(([k, name]) =>
+    `<div class="catRow"><span>${name}</span><div class="bar"><i style="width:${(t[k] / max * 100).toFixed(1)}%"></i></div><b>${fmt(t[k])}</b></div>`).join("");
+  return `<div class="cats"><div class="sumHead">Spending by category</div>${rows}</div>`;
+}
+
+function dayLabel(d) {
+  if (d === today()) return "Today";
+  const y = new Date(); y.setDate(y.getDate() - 1);
+  if (d === iso(y)) return "Yesterday";
+  const [Y, M, D] = d.split("-").map(Number);
+  const opts = { weekday: "short", month: "short", day: "numeric" };
+  if (Y !== new Date().getFullYear()) opts.year = "numeric";
+  return new Date(Y, M - 1, D).toLocaleDateString("en-US", opts);
+}
+
+function renderHistory(list) {
+  if (!list.length) {
+    $("#history").innerHTML = `<p class="empty">Nothing here yet for this period.<br>Tap “+ Log dash” after your next dash.</p>`;
+    return;
+  }
+  let html = "", last = "";
+  for (const e of list) {
+    if (e.entry_date !== last) { last = e.entry_date; html += `<h3 class="day">${dayLabel(e.entry_date)}</h3>`; }
+    const mine = e.user_id === me.id;
+    let amount, details;
+    if (e.kind === "dash") {
+      amount = `<span class="pos">+${fmt((Number(e.earnings) || 0) + (Number(e.reimbursement) || 0))}</span>`;
+      const bits = [fmt(e.earnings) + " earned"];
+      if (Number(e.reimbursement)) bits.push(fmt(e.reimbursement) + " reimb");
+      if (Number(e.hours)) bits.push(Number(e.hours) + " h");
+      if (Number(e.miles)) bits.push(Number(e.miles) + " mi");
+      details = bits.join(" · ");
+    } else {
+      amount = `<span class="neg">−${fmt(e.withdrawal)}</span>`;
+      details = catName(e.category);
+    }
+    if (e.note) details += " · " + e.note;
+    const tag = mine ? "button" : "div";
+    html += `<${tag} class="item${mine ? " mine" : ""}"${mine ? ` data-id="${esc(e.id)}"` : ""}>
+      <div class="l">
+        <div class="who">${mine ? "You" : esc(e.person)} <span class="tag ${e.kind}">${e.kind === "dash" ? "Dash" : "Withdrawal"}</span></div>
+        <div class="sub">${esc(details)}</div>
+      </div>
+      <div class="r">${amount}</div>
+    </${tag}>`;
+  }
+  $("#history").innerHTML = html;
+}
+
+// ---------- add / edit form ----------
+const formMsg = (t) => { $("#formMsg").textContent = t; };
+const val = x => (x == null || x === "") ? "" : String(Number(x));
+
+function openForm(kind, entry = null) {
+  editing = entry;
+  formKind = entry ? entry.kind : kind;
+  const f = $("#entryForm");
+  f.reset(); formMsg("");
+  f.dataset.kind = formKind;
+  $("#sheetTitle").textContent = (entry ? "Edit " : "") + (formKind === "dash" ? (entry ? "dash" : "Log a dash") : "withdrawal");
+  if (!entry && formKind === "withdrawal") $("#sheetTitle").textContent = "Money out";
+  $("#fDate").value = entry ? entry.entry_date : today();
+  const cat = entry && entry.category ? entry.category : null;
+  $("#catChips").innerHTML = CATEGORIES.map(([k, name]) =>
+    `<label><input type="radio" name="cat" value="${k}" ${k === cat ? "checked" : ""}><span>${name}</span></label>`).join("");
+  if (entry) {
+    $("#fEarn").value = val(entry.earnings);
+    $("#fReimb").value = Number(entry.reimbursement) ? val(entry.reimbursement) : "";
+    $("#fHours").value = val(entry.hours);
+    $("#fMiles").value = val(entry.miles);
+    $("#fAmt").value = val(entry.withdrawal);
+    $("#fNote").value = entry.note || "";
+  }
+  $("#delBtn").hidden = !entry;
+  $("#sheet").showModal();
+}
+
+$("#entryForm").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const date = $("#fDate").value;
+  if (!date) return formMsg("Pick a date.");
+  const row = { entry_date: date, kind: formKind, note: $("#fNote").value.trim() || null };
+
+  if (formKind === "dash") {
+    Object.assign(row, {
+      earnings: num($("#fEarn").value), reimbursement: num($("#fReimb").value), withdrawal: 0,
+      hours: optNum($("#fHours").value), miles: optNum($("#fMiles").value), category: null,
+    });
+    if ([row.earnings, row.reimbursement, row.hours ?? 0, row.miles ?? 0].some(n => n < 0)) return formMsg("Amounts can't be negative.");
+    if (row.earnings <= 0 && row.reimbursement <= 0) return formMsg("Enter your earnings for this dash.");
+  } else {
+    const picked = document.querySelector('#catChips input[name="cat"]:checked');
+    if (!picked) return formMsg("Pick what the money was for.");
+    Object.assign(row, { withdrawal: num($("#fAmt").value), category: picked.value,
+      earnings: 0, reimbursement: 0, hours: null, miles: null });
+    if (row.withdrawal <= 0) return formMsg("Enter how much you spent or took out.");
+    const mine = people().find(p => p.id === me.id);
+    const available = balance(mine) + (editing ? Number(editing.withdrawal) || 0 : 0);
+    if (row.withdrawal > available + 0.004 &&
+        !confirm(`That's more than your money in the account (${fmt(available)}). Save anyway?`)) return;
+  }
+  if (!editing) { row.user_id = me.id; row.person = me.name; }
+
+  const btn = $("#saveBtn"); btn.disabled = true;
+  try {
+    editing ? await api.update(editing.id, row) : await api.add(row);
+    $("#sheet").close();
+    await refresh();
+    toast(editing ? "Updated" : "Saved");
+  } catch (e) { formMsg(e.message); }
+  finally { btn.disabled = false; }
+});
+
+$("#delBtn").addEventListener("click", async () => {
+  if (!editing || !confirm("Delete this entry?")) return;
+  try { await api.remove(editing.id); $("#sheet").close(); await refresh(); toast("Deleted"); }
+  catch (e) { formMsg(e.message); }
+});
+$("#cancelBtn").addEventListener("click", () => $("#sheet").close());
+
+// ---------- main screen events ----------
+document.querySelectorAll("[data-new]").forEach(b => b.addEventListener("click", () => openForm(b.dataset.new)));
+$("#history").addEventListener("click", ev => {
+  const item = ev.target.closest(".item.mine");
+  if (!item) return;
+  const entry = entries.find(e => e.id === item.dataset.id);
+  if (entry) openForm(entry.kind, entry);
+});
+$("#periodSeg").addEventListener("click", ev => {
+  const b = ev.target.closest("button[data-p]"); if (!b) return;
+  period = b.dataset.p;
+  document.querySelectorAll("#periodSeg button").forEach(x => x.classList.toggle("on", x === b));
+  render();
+});
+$("#personSel").addEventListener("change", ev => { person = ev.target.value; render(); });
+$("#signOut").addEventListener("click", async () => { await api.signOut(); me = null; entries = []; showAuth(); });
+// pick up your roommate's latest entries whenever you reopen the app
+document.addEventListener("visibilitychange", () => { if (!document.hidden && me) refresh(); });
+
+// ---------- sign in / sign up ----------
+let signUpMode = false;
+function setAuthMode(up) {
+  signUpMode = up;
+  $("#nameRow").hidden = !up;
+  $("#authSubmit").textContent = up ? "Create account" : "Sign in";
+  $("#authToggle").textContent = up ? "Already have an account? Sign in" : "New here? Create an account";
+  $("#authPw").autocomplete = up ? "new-password" : "current-password";
+  $("#authMsg").textContent = ""; $("#authMsg").className = "msg";
+}
+$("#authToggle").addEventListener("click", () => setAuthMode(!signUpMode));
+$("#authForm").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const msg = $("#authMsg"); msg.className = "msg"; msg.textContent = "";
+  const email = $("#authEmail").value.trim(), pw = $("#authPw").value, name = $("#authName").value.trim();
+  if (signUpMode && !name) return (msg.textContent = "Enter your name so your roommate knows which entries are yours.");
+  if (!email || pw.length < 6) return (msg.textContent = "Enter your email and a password of at least 6 characters.");
+  const btn = $("#authSubmit"); btn.disabled = true;
+  try {
+    if (signUpMode) {
+      const u = await api.signUp(name, email, pw);
+      if (!u) { setAuthMode(false); msg.className = "msg ok"; msg.textContent = "Account created. Check your email to confirm, then sign in."; return; }
+      me = u;
+    } else {
+      me = await api.signIn(email, pw);
+    }
+    showApp();
+  } catch (e) { msg.textContent = e.message; }
+  finally { btn.disabled = false; }
+});
+
+// ---------- Excel export ----------
+function loadXlsx() {
+  if (window.XLSX) return Promise.resolve();
+  return new Promise((ok, fail) => {
+    const sc = document.createElement("script");
+    sc.src = "https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js";
+    sc.onload = ok; sc.onerror = () => fail(new Error("Couldn't load the Excel tool. Check your connection."));
+    document.head.appendChild(sc);
+  });
+}
+const r2 = n => Math.round((Number(n) || 0) * 100) / 100;
+function buildWorkbook(list, title) {
+  const X = window.XLSX, wb = X.utils.book_new();
+  const byPerson = new Map();
+  for (const e of list) {
+    if (!byPerson.has(e.person)) byPerson.set(e.person, { dashes: 0, earned: 0, reimb: 0, out: 0, hours: 0, miles: 0, cats: categoryTotals([]) });
+    const p = byPerson.get(e.person);
+    if (e.kind === "dash") {
+      p.dashes++; p.earned += Number(e.earnings) || 0; p.reimb += Number(e.reimbursement) || 0;
+      p.hours += Number(e.hours) || 0; p.miles += Number(e.miles) || 0;
+    } else {
+      p.out += Number(e.withdrawal) || 0;
+      const k = p.cats.hasOwnProperty(e.category) ? e.category : "other";
+      p.cats[k] += Number(e.withdrawal) || 0;
+    }
+  }
+  const people = [...byPerson.keys()];
+  const col = f => people.map(n => r2(f(byPerson.get(n))));
+  const total = f => r2(people.reduce((t, n) => t + f(byPerson.get(n)), 0));
+  const line = (label, f) => [label, ...col(f), total(f)];
+  const summary = [
+    [`Dash Ledger — ${title}`], [],
+    ["", ...people, "Total"],
+    line("Dashes", p => p.dashes),
+    line("Earnings", p => p.earned),
+    line("Reimbursements", p => p.reimb),
+    line("Money out", p => p.out),
+    line("Net (earned + reimb − out)", p => p.earned + p.reimb - p.out),
+    line("Hours", p => p.hours),
+    line("Miles", p => p.miles),
+    [], ["Spending by category"],
+    ...CATEGORIES.map(([k, name]) => line(name, p => p.cats[k])),
+  ];
+  const s1 = X.utils.aoa_to_sheet(summary); s1["!cols"] = [{ wch: 28 }, ...people.map(() => ({ wch: 14 })), { wch: 14 }];
+  X.utils.book_append_sheet(wb, s1, "Summary");
+
+  const dashes = list.filter(e => e.kind === "dash").map(e => ({
+    Date: e.entry_date, Person: e.person, Earnings: r2(e.earnings), Reimbursement: r2(e.reimbursement),
+    Total: r2((Number(e.earnings) || 0) + (Number(e.reimbursement) || 0)),
+    Hours: e.hours == null ? "" : Number(e.hours), Miles: e.miles == null ? "" : Number(e.miles), Note: e.note || "",
+  }));
+  const s2 = X.utils.json_to_sheet(dashes.length ? dashes : [{ Date: "No dashes in this period" }]);
+  s2["!cols"] = [12, 14, 11, 14, 10, 8, 8, 30].map(w => ({ wch: w }));
+  X.utils.book_append_sheet(wb, s2, "Dashes");
+
+  const outs = list.filter(e => e.kind === "withdrawal").map(e => ({
+    Date: e.entry_date, Person: e.person, Category: catName(e.category), Amount: r2(e.withdrawal), Note: e.note || "",
+  }));
+  const s3 = X.utils.json_to_sheet(outs.length ? outs : [{ Date: "No withdrawals in this period" }]);
+  s3["!cols"] = [12, 14, 14, 10, 30].map(w => ({ wch: w }));
+  X.utils.book_append_sheet(wb, s3, "Withdrawals");
+  return wb;
+}
+async function doExport(kind) {
+  const msg = $("#exportMsg"); msg.className = "msg"; msg.textContent = "";
+  let list = [...entries].sort((a, b) => a.entry_date.localeCompare(b.entry_date));
+  let title = "All time", file = "dash-ledger-all-time.xlsx";
+  if (kind === "month") {
+    const m = $("#exportMonth").value;
+    if (!m) return (msg.textContent = "Pick a month first.");
+    list = list.filter(e => e.entry_date.startsWith(m));
+    const [Y, M] = m.split("-").map(Number);
+    title = new Date(Y, M - 1, 1).toLocaleDateString("en-US", { month: "long", year: "numeric" });
+    file = `dash-ledger-${m}.xlsx`;
+  }
+  if (!list.length) return (msg.textContent = `No entries for ${title}.`);
+  try { await loadXlsx(); window.XLSX.writeFile(buildWorkbook(list, title), file); toast("Downloaded"); }
+  catch (e) { msg.textContent = e.message; }
+}
+$("#exportMonth").value = today().slice(0, 7);
+$("#exportMonth").addEventListener("change", () => {
+  const m = $("#exportMonth").value;
+  $("#exportMonthBtn").textContent = m === today().slice(0, 7) ? "This month" : "That month";
+});
+$("#exportMonthBtn").addEventListener("click", () => doExport("month"));
+$("#exportAllBtn").addEventListener("click", () => doExport("all"));
+
+$("#forgotBtn").addEventListener("click", async () => {
+  const msg = $("#authMsg"); msg.className = "msg";
+  const email = $("#authEmail").value.trim();
+  if (!email) return (msg.textContent = "Type your email above first, then tap Forgot password.");
+  try {
+    await api.sendReset(email);
+    msg.className = "msg ok"; msg.textContent = "Check your email for a reset link and open it on this phone.";
+  } catch (e) { msg.textContent = e.message; }
+});
+$("#resetForm").addEventListener("submit", async ev => {
+  ev.preventDefault();
+  const msg = $("#resetMsg"); msg.className = "msg";
+  const pw = $("#newPw").value;
+  if (pw.length < 6) return (msg.textContent = "Use at least 6 characters.");
+  const btn = $("#resetSubmit"); btn.disabled = true;
+  try {
+    me = await api.setPassword(pw);
+    recovering = false;
+    history.replaceState(null, "", location.pathname);
+    $("#authForm").hidden = false; $("#resetForm").hidden = true;
+    showApp(); toast("Password updated");
+  } catch (e) { msg.textContent = e.message; }
+  finally { btn.disabled = false; }
+});
+
+boot();
+</script>
+</body>
+</html>
